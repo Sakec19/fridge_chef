@@ -135,7 +135,15 @@ $('generateMonth').addEventListener('click',()=>{
     const target=state.cuisines[state.cuisineMode==='single'?0:current%state.cuisines.length];
     const scoped=candidates.filter(r=>r.cuisines.includes(target));if(scoped.length)candidates=scoped;
    }
-   recipe=candidates[Math.floor(Math.random()*candidates.length)];if(recipe)used.add(recipe.title);current++;
+   const spent=plan.reduce((sum,p)=>sum+(p.recipeId===null?0:RECIPES[p.recipeId].cost),0);
+   const remainingMeals=Array.from({length:days-i},(_,offset)=>i+offset).filter(day=>!restaurantDays.has(day)).length;
+   const mealBudget=remainingMeals?(budget-spent)/remainingMeals:budget;
+   let budgetCandidates=candidates.filter(r=>r.cost<=mealBudget);
+   if(!budgetCandidates.length){
+    const lowestCost=Math.min(...candidates.map(r=>r.cost));
+    budgetCandidates=candidates.filter(r=>r.cost===lowestCost);
+   }
+   recipe=budgetCandidates[Math.floor(Math.random()*budgetCandidates.length)];if(recipe)used.add(recipe.title);current++;
   }
   plan.push({recipeId:recipe?.id??null});
  }
