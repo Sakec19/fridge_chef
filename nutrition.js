@@ -11,7 +11,7 @@
   box.innerHTML='<div class="nutrition-results"><div class="nutrition-kpi"><strong>'+targets.calories+' kcal</strong><span>Daily energy estimate</span></div><div class="nutrition-macros"><span>Protein <b>'+targets.protein+' g</b></span><span>Carbs <b>'+targets.carbs+' g</b></span><span>Fat <b>'+targets.fat+' g</b></span></div><p class="hint">BMR: '+targets.bmr+' kcal · Estimated maintenance: '+targets.maintenance+' kcal. '+(message||'These are estimates, not a diagnosis or prescribed diet.')+'</p></div>';
  };
  const saved=readState().nutritionProfile;
- if(saved&&saved.targets){['age','sex','weight','height','activity','goal'].forEach(k=>{const el=$('nutrition'+k[0].toUpperCase()+k.slice(1));if(el)el.value=saved[k]??''});$('nutritionMedicalFlag').checked=!!saved.medicalFlag;show(saved,saved.targets,saved.medicalFlag?'Profile saved; personalized calorie targets are paused because you indicated a medical/pregnancy-related consideration.':'' );}
+ if(saved){['age','sex','weight','height','activity','goal'].forEach(k=>{const el=$('nutrition'+k[0].toUpperCase()+k.slice(1));if(el)el.value=saved[k]??''});$('nutritionMedicalFlag').checked=!!saved.medicalFlag;if(saved.targets)show(saved,saved.targets);else show(null,null,'Profile saved; personalized targets are paused. Please consult a qualified healthcare professional for nutrition guidance.');}
  form.addEventListener('submit',e=>{
   e.preventDefault();
   const profile={age:Number($('nutritionAge').value),sex:$('nutritionSex').value,weight:Number($('nutritionWeight').value),height:Number($('nutritionHeight').value),activity:Number($('nutritionActivity').value),goal:$('nutritionGoal').value,medicalFlag:$('nutritionMedicalFlag').checked};
