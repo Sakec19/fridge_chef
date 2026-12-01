@@ -161,9 +161,9 @@ $('generateDays').addEventListener('click',()=>{
    possible=possible.filter(r=>!usedIds.has(r.id));if(!possible.length)possible=meal==='snack'?eligible('any').filter(r=>r.cal<=380):eligible(meal);
    let best;
    if(targets&&fraction!==null){
-    const calorieTarget=targets.calories*fraction,proteinTarget=targets.protein*fraction;
+    const calorieTarget=targets.calories*fraction,proteinTarget=targets.protein*fraction,carbTarget=targets.carbs*fraction,fatTarget=targets.fat*fraction;
     best=[...possible].sort((a,b)=>{
-     const score=r=>Math.abs(r.cal-calorieTarget)/Math.max(1,calorieTarget)+.65*Math.abs(r.protein-proteinTarget)/Math.max(1,proteinTarget);
+     const score=r=>.55*Math.abs(r.cal-calorieTarget)/Math.max(1,calorieTarget)+.25*Math.abs(r.protein-proteinTarget)/Math.max(1,proteinTarget)+.12*Math.abs(r.carbs-carbTarget)/Math.max(1,carbTarget)+.08*Math.abs(r.fat-fatTarget)/Math.max(1,fatTarget);
      return score(a)-score(b);
     })[0];
    }else{possible.sort((a,b)=>match(b)-match(a));best=possible[sequence%Math.min(4,possible.length)]}
