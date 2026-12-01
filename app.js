@@ -67,11 +67,13 @@ const EXTRA_DISHES=[
 EXTRA_DISHES.forEach(([title,emoji,meal,time,ingredients,cost,diet,cuisines])=>RECIPES.push({id:RECIPES.length,title,emoji,meal,time,cal:400,protein:14,carbs:56,fat:13,ingredients,cost,diet,benefits:'Cuisine-specific home-cooked meal; nutrition estimated',cuisines}));
 RECIPES.forEach(r=>{r.cuisines??=OFFLINE_CUISINE_TAGS[r.title]||[]});
 
-const KEY='fridge-chef-data-v1';const defaults={pantry:[],diet:'any',mealType:'any',maxTime:'120',month:'',budget:100,eatOut:4,monthPlan:[],planMonth:'',dayDates:[],dayPlans:[],shopping:[],avoid:'',calorieGoal:'',cuisines:[],cuisineMode:'mix'};
+const KEY='fridge-chef-data-v1';const defaults={pantry:[],diet:'any',mealType:'any',maxTime:'120',month:'',budget:100,eatOut:4,monthPlan:[],planMonth:'',monthHistory:{},nutritionProfile:null,dayDates:[],dayPlans:[],shopping:[],avoid:'',calorieGoal:'',cuisines:[],cuisineMode:'mix'};
 let state;try{state={...defaults,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{state={...defaults}};
 state.diet=Object.hasOwn(FridgeDiet.labels,state.diet)?state.diet:'any';
 state.cuisines=Array.isArray(state.cuisines)?state.cuisines.filter(x=>ALL_CUISINES.includes(x)):[];state.cuisineMode=['mix','rotate','single'].includes(state.cuisineMode)?state.cuisineMode:'mix';
 delete state.aiProvider; // discard legacy provider preference
+state.monthHistory=state.monthHistory&&typeof state.monthHistory==='object'&&!Array.isArray(state.monthHistory)?state.monthHistory:{};
+window.addEventListener('flavyntra:nutrition-updated',e=>{state.nutritionProfile=e.detail?.profile||null;persist();renderDayPlans?.();toast(state.nutritionProfile?.targets?'Nutrition targets saved. New day plans will use them.':'Nutrition profile saved; consult a professional for personalized targets.');});
 const $=id=>document.getElementById(id);const persist=()=>localStorage.setItem(KEY,JSON.stringify(state));const escapeHTML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let toastTimer;function toast(message){$('toast').textContent=message;$('toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('visible'),2600)}
 function tab(name){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===name));document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('selected',b.dataset.tab===name));scrollTo({top:0,behavior:'smooth'})}document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>tab(b.dataset.tab)));
@@ -109,11 +111,77 @@ function showRecipe(id){const r=RECIPES.find(r=>r.id===Number(id));if(!r)return;
 $('recipes').addEventListener('click',e=>{const b=e.target.closest('[data-recipe]');if(b)showRecipe(b.dataset.recipe)});$('suggestBtn').addEventListener('click',()=>{updateDiet($('diet').value);state.mealType=$('mealType').value;state.maxTime=$('maxTime').value;persist();renderRecipes();toast('Recipes updated')});
 function toISODate(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}const now=new Date();const currentMonth=toISODate(now).slice(0,7);$('monthInput').value=state.month||currentMonth;$('dayDate').value=toISODate(now);$('diet').value=state.diet;$('dietPreference').value=state.diet;$('mealType').value=state.mealType;$('maxTime').value=state.maxTime;$('budget').value=state.budget;$('eatOut').value=state.eatOut;$('avoid').value=state.avoid;$('calorieGoal').value=state.calorieGoal;
 function renderMonth(){const grid=$('monthGrid');grid.innerHTML='';if(!state.monthPlan.length){$('monthSummary').innerHTML='<p class="muted">Create a plan to see your calendar.</p>';return}const total=state.monthPlan.filter(x=>x.recipeId!==null).reduce((s,x)=>s+RECIPES[x.recipeId].cost,0);const exceeded=total>state.budget;$('monthSummary').innerHTML=`<div class="summary-card"><strong>${state.monthPlan.length} days planned</strong><div>Estimated home-cooked dinner ingredients: $${total.toFixed(2)} for one serving per dinner ${exceeded?'· Over budget by $'+(total-state.budget).toFixed(2):'· Within target budget'}</div><small>Does not include breakfast, lunch, tax, food waste, pantry quantity or restaurant meals.</small></div>`;const [year,month]=state.planMonth.split('-').map(Number);const blanks=new Date(year,month-1,1).getDay();for(let i=0;i<blanks;i++){const node=document.createElement('div');grid.append(node)}state.monthPlan.forEach((d,i)=>{const candidate=d.recipeId===null?null:RECIPES[d.recipeId];const r=candidate&&valid(candidate)?candidate:null;const box=document.createElement('div');box.className='day-tile'+(!r?' rest':'');box.innerHTML=`<strong>${i+1}</strong><span>${r?`${r.emoji} ${escapeHTML(r.title)}`:'🍽️ Eat out'}</span>`;if(r){box.role='button';box.tabIndex=0;box.addEventListener('click',()=>showRecipe(r.id));box.addEventListener('keydown',e=>{if(e.key==='Enter')showRecipe(r.id)})}grid.append(box)})}
-$('generateMonth').addEventListener('click',()=>{const month=$('monthInput').value||currentMonth;const [y,m]=month.split('-').map(Number);const days=new Date(y,m,0).getDate();const dinner=eligible('dinner');if(!dinner.length){toast('No dinner recipes match your restrictions');return}const budget=Math.max(1,Number($('budget').value)||100),eatOut=Math.min(days,Math.max(0,Math.trunc(Number($('eatOut').value)||0)));const ranked=[...dinner].sort((a,b)=>a.cost-b.cost);const plan=[];let current=0;for(let i=0;i<days;i++){const restaurant=eatOut>0&&Math.floor((i+1)*eatOut/days)>Math.floor(i*eatOut/days);let recipe=null;if(!restaurant){let candidates=ranked.filter(r=>!plan.slice(-3).some(p=>p.recipeId===r.id));if(!candidates.length)candidates=ranked;if(state.cuisines.length&&state.cuisineMode!=='mix'){const target=state.cuisines[state.cuisineMode==='single'?0:current%state.cuisines.length];const scoped=candidates.filter(r=>r.cuisines.includes(target));if(scoped.length)candidates=scoped;}recipe=candidates[current%candidates.length];current++}plan.push({recipeId:recipe?.id??null})}const cost=plan.reduce((sum,p)=>sum+(p.recipeId===null?0:RECIPES[p.recipeId].cost),0);state.month=month;state.planMonth=month;state.budget=budget;state.eatOut=eatOut;state.monthPlan=plan;persist();renderMonth();toast(cost>budget?'Created best-effort plan; cost exceeds target':'Monthly plan created')});
+$('generateMonth').addEventListener('click',()=>{
+ const month=$('monthInput').value||currentMonth;const [y,m]=month.split('-').map(Number);
+ if(!y||!m){toast('Choose a valid month');return}
+ const days=new Date(y,m,0).getDate(),dinner=eligible('dinner');
+ if(!dinner.length){toast('No dinner recipes match your restrictions');return}
+ const budget=Math.max(1,Number($('budget').value)||100),eatOut=Math.min(days,Math.max(0,Math.trunc(Number($('eatOut').value)||0)));
+ const priorDate=new Date(y,m-2,1),priorMonth=toISODate(priorDate).slice(0,7);
+ const previousTitles=new Set((state.monthHistory[priorMonth]||[]).map(x=>typeof x==='string'?x:x.title).filter(Boolean));
+ const ranked=[...dinner].sort((a,b)=>a.cost-b.cost),restaurantDays=new Set();
+ const shuffled=Array.from({length:days},(_,i)=>i);
+ for(let i=shuffled.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]]}
+ shuffled.slice(0,eatOut).forEach(i=>restaurantDays.add(i));
+ const plan=[],used=new Set();let current=0;
+ for(let i=0;i<days;i++){
+  let recipe=null;
+  if(!restaurantDays.has(i)){
+   let candidates=ranked.filter(r=>!used.has(r.title)&&!previousTitles.has(r.title));
+   if(!candidates.length)candidates=ranked.filter(r=>!used.has(r.title));
+   if(!candidates.length)candidates=ranked.filter(r=>!previousTitles.has(r.title));
+   if(!candidates.length)candidates=ranked;
+   if(state.cuisines.length&&state.cuisineMode!=='mix'){
+    const target=state.cuisines[state.cuisineMode==='single'?0:current%state.cuisines.length];
+    const scoped=candidates.filter(r=>r.cuisines.includes(target));if(scoped.length)candidates=scoped;
+   }
+   const spent=plan.reduce((sum,p)=>sum+(p.recipeId===null?0:RECIPES[p.recipeId].cost),0);
+   const remainingMeals=Array.from({length:days-i},(_,offset)=>i+offset).filter(day=>!restaurantDays.has(day)).length;
+   const mealBudget=remainingMeals?(budget-spent)/remainingMeals:budget;
+   let budgetCandidates=candidates.filter(r=>r.cost<=mealBudget);
+   if(!budgetCandidates.length){
+    const lowestCost=Math.min(...candidates.map(r=>r.cost));
+    budgetCandidates=candidates.filter(r=>r.cost===lowestCost);
+   }
+   recipe=budgetCandidates[Math.floor(Math.random()*budgetCandidates.length)];if(recipe)used.add(recipe.title);current++;
+  }
+  plan.push({recipeId:recipe?.id??null});
+ }
+ const cost=plan.reduce((sum,p)=>sum+(p.recipeId===null?0:RECIPES[p.recipeId].cost),0);
+ state.month=month;state.planMonth=month;state.budget=budget;state.eatOut=eatOut;state.monthPlan=plan;
+ state.monthHistory[month]=plan.filter(p=>p.recipeId!==null).map(p=>RECIPES[p.recipeId].title);
+ state.monthHistory=Object.fromEntries(Object.entries(state.monthHistory).sort(([a],[b])=>a.localeCompare(b)).slice(-12));
+ persist();renderMonth();toast(cost>budget?'Plan created; estimated cost exceeds budget':'Monthly plan created with randomized eat-out dates and recipe rotation');
+});
 function renderSelectedDays(){$('selectedDates').innerHTML=state.dayDates.map((d,i)=>`<span class="chip">${escapeHTML(d)} <button data-remove-day="${i}" aria-label="Remove ${escapeHTML(d)}">×</button></span>`).join('')||'<span class="hint">No dates selected yet.</span>'}
 $('addDay').addEventListener('click',()=>{const d=$('dayDate').value;if(d&&!state.dayDates.includes(d))state.dayDates.push(d);state.dayDates.sort();persist();renderSelectedDays()});$('selectedDates').addEventListener('click',e=>{const b=e.target.closest('[data-remove-day]');if(!b)return;state.dayDates.splice(Number(b.dataset.removeDay),1);persist();renderSelectedDays()});
-$('generateDays').addEventListener('click',()=>{if(!state.dayDates.length){toast('Select at least one date');return}let sequence=0;const plans=[];for(const date of state.dayDates){const meals=[];for(const meal of ['breakfast','lunch','dinner']){const possible=eligible(meal);if(!possible.length){toast(`No ${meal} recipes match your diet`);return}possible.sort((a,b)=>match(b)-match(a));const target=state.cuisines.length?(state.cuisineMode==='single'?state.cuisines[0]:state.cuisineMode==='rotate'?state.cuisines[sequence%state.cuisines.length]:null):null;const scoped=target?possible.filter(r=>r.cuisines.includes(target)):possible;const pool=scoped.length?scoped:possible;const best=pool[sequence%Math.min(4,pool.length)];sequence++;meals.push({meal,recipeId:best.id})}plans.push({date,meals})}state.dayPlans=plans;persist();renderDayPlans();toast('Meal plan saved')});
-function renderDayPlans(){$('dayPlans').innerHTML=state.dayPlans.map(p=>`<div class="day-plan"><h3>📅 ${escapeHTML(p.date)}</h3>${p.meals.map(m=>{const r=RECIPES[m.recipeId];if(!r||!valid(r))return '';return `<div class="meal-row"><div><strong>${m.meal[0].toUpperCase()+m.meal.slice(1)}</strong><div>${r.emoji} ${escapeHTML(r.title)}</div><small class="muted">${r.cal} kcal · P ${r.protein}g · C ${r.carbs}g · F ${r.fat}g</small></div><button class="secondary" data-recipe="${r.id}">Details</button></div>`}).join('')}<button class="secondary wide" data-shop-date="${escapeHTML(p.date)}">Add missing groceries</button></div>`).join('')||'<p class="muted">Your selected-day plans will appear here.</p>'}
+$('generateDays').addEventListener('click',()=>{
+ if(!state.dayDates.length){toast('Select at least one date');return}
+ let sequence=0;const plans=[],targets=state.nutritionProfile?.targets||null;
+ for(const date of state.dayDates){
+  const meals=[],usedIds=new Set();
+  const specs=targets?[['breakfast',.25],['lunch',.35],['dinner',.30],['snack',.10]]:[['breakfast',null],['lunch',null],['dinner',null]];
+  for(const [meal,fraction] of specs){
+   let possible=meal==='snack'?eligible('any').filter(r=>r.meal!=='dinner'&&r.cal<=380):eligible(meal);
+   if(!possible.length){if(meal==='snack')continue;toast(`No ${meal} recipes match your diet`);return}
+   const targetCuisine=state.cuisines.length?(state.cuisineMode==='single'?state.cuisines[0]:state.cuisineMode==='rotate'?state.cuisines[sequence%state.cuisines.length]:null):null;
+   const scoped=targetCuisine?possible.filter(r=>r.cuisines.includes(targetCuisine)):possible;if(scoped.length)possible=scoped;
+   possible=possible.filter(r=>!usedIds.has(r.id));if(!possible.length)possible=meal==='snack'?eligible('any').filter(r=>r.cal<=380):eligible(meal);
+   let best;
+   if(targets&&fraction!==null){
+    const calorieTarget=targets.calories*fraction,proteinTarget=targets.protein*fraction,carbTarget=targets.carbs*fraction,fatTarget=targets.fat*fraction;
+    best=[...possible].sort((a,b)=>{
+     const score=r=>.55*Math.abs(r.cal-calorieTarget)/Math.max(1,calorieTarget)+.25*Math.abs(r.protein-proteinTarget)/Math.max(1,proteinTarget)+.12*Math.abs(r.carbs-carbTarget)/Math.max(1,carbTarget)+.08*Math.abs(r.fat-fatTarget)/Math.max(1,fatTarget);
+     return score(a)-score(b);
+    })[0];
+   }else{possible.sort((a,b)=>match(b)-match(a));best=possible[sequence%Math.min(4,possible.length)]}
+   if(!best)continue;usedIds.add(best.id);sequence++;meals.push({meal,recipeId:best.id});
+  }
+  plans.push({date,meals});
+ }
+ state.dayPlans=plans;persist();renderDayPlans();toast(targets?'Nutrition-guided meal plan saved':'Meal plan saved');
+});
+function renderDayPlans(){$('dayPlans').innerHTML=state.dayPlans.map(p=>{const total=p.meals.reduce((s,m)=>s+(RECIPES[m.recipeId]?.cal||0),0);return `<div class="day-plan"><h3>📅 ${escapeHTML(p.date)}</h3>${p.meals.map(m=>{const r=RECIPES[m.recipeId];if(!r||!valid(r))return '';return `<div class="meal-row"><div><strong>${m.meal[0].toUpperCase()+m.meal.slice(1)}</strong><div>${r.emoji} ${escapeHTML(r.title)}</div><small class="muted">${r.cal} kcal · P ${r.protein}g · C ${r.carbs}g · F ${r.fat}g</small></div><button class="secondary" data-recipe="${r.id}">Details</button></div>`}).join('')}${state.nutritionProfile?.targets?`<p class="hint">Estimated menu total: ${total} kcal · Daily target: ${state.nutritionProfile.targets.calories} kcal. Recipe estimates may vary.</p>`:''}<button class="secondary wide" data-shop-date="${escapeHTML(p.date)}">Add missing groceries</button></div>`}).join('')||'<p class="muted">Your selected-day plans will appear here.</p>'}
 $('dayPlans').addEventListener('click',e=>{const r=e.target.closest('[data-recipe]');if(r)return showRecipe(r.dataset.recipe);const b=e.target.closest('[data-shop-date]');if(b){const plan=state.dayPlans.find(p=>p.date===b.dataset.shopDate);plan?.meals.forEach(m=>RECIPES[m.recipeId].ingredients.filter(i=>!pantryHas(i)).forEach(shoppingAdd));persist();renderShopping();toast('Groceries added')}});
 function renderShopping(){$('shoppingList').innerHTML=state.shopping.length?state.shopping.map((i,n)=>`<div class="shop-item ${i.done?'done':''}"><input type="checkbox" data-shop-check="${n}" ${i.done?'checked':''} aria-label="Mark ${escapeHTML(i.name)} purchased"><span>${escapeHTML(i.name)}</span><button data-shop-remove="${n}" aria-label="Remove ${escapeHTML(i.name)}">×</button></div>`).join(''):'<p class="hint">Your grocery list is empty. Add items or send missing recipe ingredients here.</p>'}
 $('shoppingForm').addEventListener('submit',e=>{e.preventDefault();shoppingAdd($('shoppingName').value);$('shoppingName').value='';persist();renderShopping()});$('shoppingList').addEventListener('change',e=>{if(e.target.matches('[data-shop-check]')){state.shopping[Number(e.target.dataset.shopCheck)].done=e.target.checked;persist();renderShopping()}});$('shoppingList').addEventListener('click',e=>{const b=e.target.closest('[data-shop-remove]');if(!b)return;state.shopping.splice(Number(b.dataset.shopRemove),1);persist();renderShopping()});$('clearChecked').addEventListener('click',()=>{state.shopping=state.shopping.filter(i=>!i.done);persist();renderShopping()});$('shareList').addEventListener('click',async()=>{const content='Flavyntra shopping list\n'+state.shopping.map(i=>`${i.done?'[x]':'[ ]'} ${i.name}`).join('\n');try{if(navigator.share)await navigator.share({text:content});else if(navigator.clipboard)await navigator.clipboard.writeText(content);else throw Error('No share');toast('List shared or copied')}catch(e){if(e.name!=='AbortError')toast('Use Export backup if copying is unavailable')}});

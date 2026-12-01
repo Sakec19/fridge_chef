@@ -129,3 +129,15 @@ input,select{min-height:46px;border-radius:13px;background:var(--surface-soft);b
 @media(max-width:700px){.hero{padding:29px;min-height:256px}.hero h1{font-size:35px;letter-spacing:-1.5px}.hero p{font-size:13px}.hero-art img{width:110px;border-radius:25px}.quick-action{padding:13px;min-height:92px}.quick-icon{width:40px;height:40px}.quick-action strong{font-size:13px}.recipe-finder{padding:22px}}
 @media(max-width:450px){.shell{padding:0 15px 120px}.top{padding:16px 0 20px}.brand .logo{width:45px;height:45px}.brand strong{font-size:20px}.brand small{font-size:10px}.status{font-size:9px;padding:6px 8px}.hero{min-height:265px;padding:25px 23px;align-items:flex-start}.hero>div:first-child{max-width:77%}.hero h1{font-size:32px;letter-spacing:-1.25px}.hero p{font-size:12px;line-height:1.5}.hero-art{align-self:flex-start;margin-top:25px;margin-left:-15px}.hero-art img{width:89px;border-radius:20px}.hero-cta{font-size:11px;padding:12px 12px;margin-top:15px}.home-section-label{margin-top:23px}.quick-actions{gap:8px}.quick-action{min-height:95px;padding:12px 9px}.quick-icon{width:39px;height:39px}.quick-action strong{font-size:11px}.quick-action small{display:none}.panel{padding:19px}.recipe-finder{padding:21px}.drawer-summary{padding:18px 45px 18px 17px}.bottom .tab{font-size:10px}}
 @media(prefers-reduced-motion:reduce){.hero-cta{transition:none}.hero-cta:hover{transform:none}}
+
+/* Nutrition profile and macro target summary */
+.nutrition-panel .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin:18px 0}
+.nutrition-panel label{display:flex;flex-direction:column;gap:7px}
+.nutrition-panel .check-row{display:flex;flex-direction:row;align-items:flex-start;gap:10px;margin:14px 0;font-size:13px;line-height:1.5}
+.nutrition-panel .check-row input{width:18px;min-height:18px;margin:2px 0;flex:none}
+.nutrition-results{margin-top:18px;padding:18px;border:1px solid var(--border-ui);border-radius:17px;background:var(--surface-soft)}
+.nutrition-kpi{display:flex;flex-direction:column;gap:3px}.nutrition-kpi strong{font-size:27px;letter-spacing:-.8px;color:var(--accent-text)}.nutrition-kpi span{font-size:12px;color:var(--secondary-text)}
+.nutrition-macros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:14px}
+.nutrition-macros span{display:flex;flex-direction:column;gap:4px;padding:11px;border-radius:12px;background:var(--tint);font-size:11px;color:var(--secondary-text)}
+.nutrition-macros b{font-size:17px;color:var(--accent-text)}
+@media(max-width:440px){.nutrition-macros{grid-template-columns:1fr 1fr}.nutrition-panel{padding:18px}}
