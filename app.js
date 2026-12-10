@@ -67,9 +67,10 @@ const EXTRA_DISHES=[
 EXTRA_DISHES.forEach(([title,emoji,meal,time,ingredients,cost,diet,cuisines])=>RECIPES.push({id:RECIPES.length,title,emoji,meal,time,cal:400,protein:14,carbs:56,fat:13,ingredients,cost,diet,benefits:'Cuisine-specific home-cooked meal; nutrition estimated',cuisines}));
 RECIPES.forEach(r=>{r.cuisines??=OFFLINE_CUISINE_TAGS[r.title]||[]});
 
-const KEY='fridge-chef-data-v1';const defaults={pantry:[],diet:'any',mealType:'any',maxTime:'120',month:'',budget:100,eatOut:4,monthPlan:[],planMonth:'',monthHistory:{},nutritionProfile:null,dayDates:[],dayPlans:[],shopping:[],avoid:'',calorieGoal:'',cuisines:[],cuisineMode:'mix'};
+const KEY='fridge-chef-data-v1';const defaults={pantry:[],diet:'any',mealType:'any',maxTime:'120',month:'',budget:100,eatOut:4,monthPlan:[],planMonth:'',monthHistory:{},nutritionProfile:null,dayDates:[],dayMeals:['breakfast','lunch','dinner'],dayPlans:[],shopping:[],avoid:'',calorieGoal:'',cuisines:[],cuisineMode:'mix'};
 let state;try{state={...defaults,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{state={...defaults}};
 state.diet=Object.hasOwn(FridgeDiet.labels,state.diet)?state.diet:'any';
+state.dayMeals=Array.isArray(state.dayMeals)?state.dayMeals.filter(m=>['breakfast','lunch','dinner','snack'].includes(m)):['breakfast','lunch','dinner'];
 state.cuisines=Array.isArray(state.cuisines)?state.cuisines.filter(x=>ALL_CUISINES.includes(x)):[];state.cuisineMode=['mix','rotate','single'].includes(state.cuisineMode)?state.cuisineMode:'mix';
 delete state.aiProvider; // discard legacy provider preference
 state.monthHistory=state.monthHistory&&typeof state.monthHistory==='object'&&!Array.isArray(state.monthHistory)?state.monthHistory:{};
@@ -154,19 +155,27 @@ $('generateMonth').addEventListener('click',()=>{
  persist();renderMonth();toast(cost>budget?'Plan created; estimated cost exceeds budget':'Monthly plan created with randomized eat-out dates and recipe rotation');
 });
 function renderSelectedDays(){$('selectedDates').innerHTML=state.dayDates.map((d,i)=>`<span class="chip">${escapeHTML(d)} <button data-remove-day="${i}" aria-label="Remove ${escapeHTML(d)}">×</button></span>`).join('')||'<span class="hint">No dates selected yet.</span>'}
-$('addDay').addEventListener('click',()=>{const d=$('dayDate').value;if(d&&!state.dayDates.includes(d))state.dayDates.push(d);state.dayDates.sort();persist();renderSelectedDays()});$('selectedDates').addEventListener('click',e=>{const b=e.target.closest('[data-remove-day]');if(!b)return;state.dayDates.splice(Number(b.dataset.removeDay),1);persist();renderSelectedDays()});
+$('selectedDates').addEventListener('click',e=>{const b=e.target.closest('[data-remove-day]');if(!b)return;state.dayDates.splice(Number(b.dataset.removeDay),1);persist();renderSelectedDays()});
 $('generateDays').addEventListener('click',()=>{
- if(!state.dayDates.length){toast('Select at least one date');return}
+ const startValue=$('dayStartDate').value,endValue=$('dayEndDate').value;
+ if(!startValue||!endValue){toast('Choose a start and end date');return}
+ if(endValue<startValue){toast('End date must be on or after the start date');return}
+ const chosenMeals=[...document.querySelectorAll('input[name="dayMealType"]:checked')].map(input=>input.value);
+ if(!chosenMeals.length){toast('Choose at least one meal type');return}
+ const dates=[];const cursor=new Date(startValue+'T12:00:00');const last=new Date(endValue+'T12:00:00');
+ while(cursor<=last){dates.push(cursor.toISOString().slice(0,10));cursor.setDate(cursor.getDate()+1)}
+ state.dayDates=dates;state.dayMeals=chosenMeals;persist();renderSelectedDays();
  let sequence=0;const plans=[],targets=state.nutritionProfile?.targets||null;
+ const fractions={breakfast:.25,lunch:.35,dinner:.30,snack:.10};
  for(const date of state.dayDates){
   const meals=[],usedIds=new Set();
-  const specs=targets?[['breakfast',.25],['lunch',.35],['dinner',.30],['snack',.10]]:[['breakfast',null],['lunch',null],['dinner',null]];
+  const specs=chosenMeals.map(meal=>[meal,targets?fractions[meal]/chosenMeals.reduce((sum,type)=>sum+fractions[type],0):null]);
   for(const [meal,fraction] of specs){
    let possible=meal==='snack'?eligible('any').filter(r=>r.meal!=='dinner'&&r.cal<=380):eligible(meal);
-   if(!possible.length){if(meal==='snack')continue;toast(`No ${meal} recipes match your diet`);return}
+   if(!possible.length){toast(`No ${meal} recipes match your diet`);return}
    const targetCuisine=state.cuisines.length?(state.cuisineMode==='single'?state.cuisines[0]:state.cuisineMode==='rotate'?state.cuisines[sequence%state.cuisines.length]:null):null;
    const scoped=targetCuisine?possible.filter(r=>r.cuisines.includes(targetCuisine)):possible;if(scoped.length)possible=scoped;
-   possible=possible.filter(r=>!usedIds.has(r.id));if(!possible.length)possible=meal==='snack'?eligible('any').filter(r=>r.cal<=380):eligible(meal);
+   possible=possible.filter(r=>!usedIds.has(r.id));if(!possible.length)possible=meal==='snack'?eligible('any').filter(r=>r.meal!=='dinner'&&r.cal<=380):eligible(meal);
    let best;
    if(targets&&fraction!==null){
     const calorieTarget=targets.calories*fraction,proteinTarget=targets.protein*fraction,carbTarget=targets.carbs*fraction,fatTarget=targets.fat*fraction;
