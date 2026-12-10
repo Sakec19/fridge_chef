@@ -71,6 +71,7 @@ const KEY='fridge-chef-data-v1';const defaults={pantry:[],diet:'any',mealType:'a
 let state;try{state={...defaults,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{state={...defaults}};
 state.diet=Object.hasOwn(FridgeDiet.labels,state.diet)?state.diet:'any';
 state.dayMeals=Array.isArray(state.dayMeals)?state.dayMeals.filter(m=>['breakfast','lunch','dinner','snack'].includes(m)):['breakfast','lunch','dinner'];
+document.querySelectorAll('input[name="dayMealType"]').forEach(input=>{input.checked=state.dayMeals.includes(input.value)});
 state.cuisines=Array.isArray(state.cuisines)?state.cuisines.filter(x=>ALL_CUISINES.includes(x)):[];state.cuisineMode=['mix','rotate','single'].includes(state.cuisineMode)?state.cuisineMode:'mix';
 delete state.aiProvider; // discard legacy provider preference
 state.monthHistory=state.monthHistory&&typeof state.monthHistory==='object'&&!Array.isArray(state.monthHistory)?state.monthHistory:{};
